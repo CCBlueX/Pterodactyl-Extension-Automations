@@ -32,6 +32,7 @@ Schedules that do more: restart with a countdown, only when nobody is online, th
 
 | Setting | Default | What it does |
 | --- | --- | --- |
+| Replace the Schedules tab | Off | Hides the built-in Schedules tab on servers and opens Automations in its place. |
 | Allow private webhook targets | Off | Lets notify steps post to private networks. |
 | Player count host | Empty | Host used to reach Minecraft servers for player conditions, when the allocation address does not work from the panel. |
 
@@ -39,4 +40,4 @@ Subusers get an **Automations** group in the server's **Users** tab: see, manage
 
 ---
 
-Inspired by SchedulesPlus. The core **Schedules** page stays as it is and links here.
+Inspired by SchedulesPlus. The core **Schedules** page stays as it is by default and can be replaced in settings.

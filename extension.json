@@ -15,6 +15,12 @@
         "entry": "dist/client.js",
         "mode": "native",
         "prefix": "auto",
+        "views": [
+            "layout.app",
+            "layout.server",
+            "page.server.schedules",
+            "page.server.schedules.detail"
+        ],
         "screens": [
             {
                 "id": "automations",

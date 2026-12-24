@@ -24,6 +24,12 @@ class AutomationsProvider extends ExtensionProvider
         ]);
 
         $this->registerSettings(new ExtensionSettingsDefinition($this->settings(), [
+            ExtensionSettingDefinition::make('replace_schedules', 'replace_schedules', false, ['boolean'])
+                ->label('Replace the Schedules tab')
+                ->help('Hides the built-in Schedules tab on servers and opens Automations in its place.')
+                ->field('toggle')
+                ->frontend()
+                ->frontendType('boolean'),
             ExtensionSettingDefinition::make('allow_private_targets', 'allow_private_targets', false, ['boolean'])
                 ->label('Allow private webhook targets')
                 ->help('Lets notify steps post to private networks, for example a bot on the same host.')

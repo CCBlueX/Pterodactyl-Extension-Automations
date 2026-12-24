@@ -1,11 +1,13 @@
 import { Button, NamedIcon, useCurrentServerRequired, usePanelNavigate, useServerPermission } from '@pterodactyl/sdk';
+import { replacesSchedules } from '../config';
 
 /** Points from the core Schedules page to Automations. */
 export default function SchedulesBanner() {
     const { identifier } = useCurrentServerRequired().attributes;
     const navigate = usePanelNavigate();
+    const canRead = useServerPermission('ext.automations.read');
 
-    if (!useServerPermission('ext.automations.read')) {
+    if (replacesSchedules() || !canRead) {
         return null;
     }
 

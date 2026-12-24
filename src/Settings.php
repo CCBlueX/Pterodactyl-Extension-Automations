@@ -10,6 +10,11 @@ final readonly class Settings
 {
     public function __construct(private ExtensionSettingsRegistry $registry) {}
 
+    public function replaceSchedules(): bool
+    {
+        return (bool) $this->get('replace_schedules', false);
+    }
+
     public function allowPrivateTargets(): bool
     {
         return (bool) $this->get('allow_private_targets', false);

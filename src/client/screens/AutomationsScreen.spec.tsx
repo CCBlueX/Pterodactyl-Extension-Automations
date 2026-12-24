@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { createExtensionTestHost, createTestServer } from '@pterodactyl/sdk/testing';
 import * as api from '../api';
 import SchedulesBanner from '../components/SchedulesBanner';
+import { setConfig } from '../config';
+import SchedulesPage from '../views/SchedulesPage';
 import AutomationsScreen from './AutomationsScreen';
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -24,6 +26,7 @@ afterEach(() => {
     cleanup();
     host?.dispose();
     host = undefined;
+    setConfig({});
     vi.clearAllMocks();
     vi.unstubAllGlobals();
 });
@@ -210,7 +213,7 @@ test('offers the first automation when there is none', async () => {
     expect(navigate).toHaveBeenCalledWith({ extension: 'automations', screen: 'editor', params: { id: expect.any(String), automationId: 'new' } });
 });
 
-test('the schedules banner links to automations for people who can see them', async () => {
+test('the schedules banner links to automations for people who can see them unless schedules is replaced', async () => {
     host = createExtensionTestHost({ extensionId: 'automations', prefix: 'auto', server: createTestServer({ owner: false, permissions: ['ext.automations.read'] }) });
     render(<SchedulesBanner />, { wrapper: host.Wrapper });
 
@@ -219,7 +222,38 @@ test('the schedules banner links to automations for people who can see them', as
     cleanup();
     host.dispose();
 
+    setConfig({ replace_schedules: true });
+    host = createExtensionTestHost({ extensionId: 'automations', prefix: 'auto', server: createTestServer({ owner: false, permissions: ['ext.automations.read'] }) });
+    expect(render(<SchedulesBanner />, { wrapper: host.Wrapper }).container.textContent).toBe('');
+    cleanup();
+    host.dispose();
+
+    setConfig({});
     host = createExtensionTestHost({ extensionId: 'automations', prefix: 'auto', server: createTestServer({ owner: false, permissions: ['schedule.read'] }) });
     const { container } = render(<SchedulesBanner />, { wrapper: host.Wrapper });
     expect(container.textContent).toBe('');
+});
+
+test('the schedules page override uses real server permissions to redirect or fall through', async () => {
+    const fallback = () => <p>Core schedules</p>;
+    const model = { loading: false, error: null, retry: () => {} };
+
+    setConfig({ replace_schedules: true });
+    const server = createTestServer({ owner: false, permissions: ['schedule.read', 'ext.automations.read'] });
+    host = createExtensionTestHost({ extensionId: 'automations', prefix: 'auto', server });
+    render(<SchedulesPage model={model} Default={fallback} />, { wrapper: host.Wrapper });
+
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith({ extension: 'automations', screen: 'automations', params: { id: server.attributes.identifier }, replace: true })
+    );
+    expect(screen.queryByText('Core schedules')).toBeNull();
+    cleanup();
+    host.dispose();
+    vi.clearAllMocks();
+
+    host = createExtensionTestHost({ extensionId: 'automations', prefix: 'auto', server: createTestServer({ owner: false, permissions: ['schedule.read'] }) });
+    render(<SchedulesPage model={model} Default={fallback} />, { wrapper: host.Wrapper });
+
+    expect(await screen.findByText('Core schedules')).toBeTruthy();
+    expect(navigate).not.toHaveBeenCalled();
 });
