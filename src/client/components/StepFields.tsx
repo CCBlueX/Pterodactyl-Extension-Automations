@@ -238,5 +238,7 @@ export default function StepFields({ id, step, onChange }: { id: string; step: E
             return <CountdownFields id={id} step={step} onChange={onChange} />;
         case 'webhook':
             return <WebhookFields id={id} step={step} onChange={onChange} />;
+        case 'clean_files':
+            return <CleanFilesFields id={id} step={step} onChange={onChange} />;
     }
 }
