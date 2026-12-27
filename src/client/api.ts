@@ -14,7 +14,8 @@ export type Step =
     | { type: 'wait_for'; state: 'running' | 'offline'; timeout: number }
     | { type: 'countdown'; points: number[]; message: string }
     | { type: 'if'; condition: Condition; then: Step[]; else: Step[] }
-    | { type: 'webhook'; kind: 'discord' | 'webhook'; url: string; message: string; continue_on_failure?: boolean };
+    | { type: 'webhook'; kind: 'discord' | 'webhook'; url: string; message: string; continue_on_failure?: boolean }
+    | { type: 'clean_files'; directory: string; mode: 'matching' | 'entire'; extension: string; regex: string; age: { kind: 'none' | 'days' | 'hours' | 'before'; value: number | string | null }; subdirectories: boolean; dry_run: boolean; confirm: string; continue_on_failure?: boolean };
 
 export type StepType = Step['type'];
 

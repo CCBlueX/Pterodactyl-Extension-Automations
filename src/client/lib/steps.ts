@@ -11,6 +11,7 @@ export const STEP_TYPES: { type: StepType; label: string; icon: string; descript
     { type: 'countdown', label: 'Countdown', icon: 'alarm-clock', description: 'Announces the time left, then goes on.' },
     { type: 'if', label: 'If / else', icon: 'split', description: 'Runs other steps based on a condition.' },
     { type: 'webhook', label: 'Notify', icon: 'webhook', description: 'Sends a Discord or webhook message.' },
+    { type: 'clean_files', label: 'Clean files', icon: 'folder-x', description: 'Deletes files in a directory using extension, regex and age filters.' },
 ];
 
 export const COUNTDOWN_POINTS = [3600, 1800, 900, 600, 300, 180, 120, 60, 30, 15, 10, 5, 3, 2, 1];
@@ -35,6 +36,8 @@ export function newStep(type: StepType): Step {
             return { type, condition: { kind: 'state', state: 'running' }, then: [], else: [] };
         case 'webhook':
             return { type, kind: 'discord', url: '', message: '{AUTOMATION} ran on {SERVER}.', continue_on_failure: false };
+        case 'clean_files':
+            return { type, directory: '/logs', mode: 'matching', extension: 'log', regex: '', age: { kind: 'none', value: null }, subdirectories: false, dry_run: true, confirm: '', continue_on_failure: false };
     }
 }
 
