@@ -52,7 +52,7 @@ jobs:
       - run: if [ -f phpunit.xml ]; then phpunit; fi
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [frontend, backend]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -75,7 +75,6 @@ jobs:
           php-version: '8.4'
           extensions: bcmath, gd, intl, mbstring, pdo_mysql, zip
       - name: Check the version
-        if: startsWith(github.ref, 'refs/tags/v')
         run: test "v$(jq -r .version extension.json)" = "$GITHUB_REF_NAME"
       - run: npm ci && npm run sdk:generate
         working-directory: .panel
@@ -98,14 +97,6 @@ jobs:
           php artisan p:extension:doctor "$RUNNER_TEMP/$id"
           php artisan p:extension:pack "$RUNNER_TEMP/$id" --output="$RUNNER_TEMP/$id-$version.pteroext"
           echo "PACKAGE=$RUNNER_TEMP/$id-$version.pteroext" >> "$GITHUB_ENV"
-          echo "PACKAGE_NAME=$id-$version" >> "$GITHUB_ENV"
-      - name: Upload the package
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.PACKAGE_NAME }}
-          path: ${{ env.PACKAGE }}
-      - name: Create the GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: gh release create "$GITHUB_REF_NAME" "$PACKAGE" --title "$GITHUB_REF_NAME" --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" "$PACKAGE" --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
