@@ -57,7 +57,7 @@ final class Cleanup
      */
     public static function join(string $directory, string $relative = ''): string
     {
-        return $relative === '' ? $directory : rtrim($directory, '/').'/'.$relative;
+        return $relative === '' ? $directory : $directory.'/'.$relative;
     }
 
     /**
@@ -67,7 +67,11 @@ final class Cleanup
      */
     public static function extension(mixed $value): ?string
     {
-        $value = is_string($value) ? mb_strtolower(mb_trim(ltrim(mb_trim($value), '.'))) : '';
+        $value = is_string($value) ? mb_strtolower(mb_trim($value)) : '';
+
+        if (mb_substr($value, 0, 1) === '.') {
+            $value = mb_substr($value, 1);
+        }
 
         if ($value === '') {
             return null;
@@ -114,7 +118,7 @@ final class Cleanup
         $value = is_array($value) ? $value : [];
         $kind = is_string($value['kind'] ?? null) ? $value['kind'] : 'none';
 
-        if (! in_array($kind, self::AGE_KINDS, true)) {
+        if (in_array($kind, self::AGE_KINDS, true) === false) {
             throw new StepProblem('Choose an age limit.');
         }
 
