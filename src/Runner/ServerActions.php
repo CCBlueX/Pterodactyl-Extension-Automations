@@ -54,6 +54,17 @@ final readonly class ServerActions implements Actions
         return $this->panel->players($this->run->automation->server);
     }
 
+    /** @return list<array{path: string, name: string, directory: bool, modified: int|null}> */
+    public function listFiles(string $directory, bool $recursive): array
+    {
+        return $this->attempt(fn (): array => $this->panel->listFiles($this->run->automation->server, $directory, $recursive));
+    }
+
+    public function deleteFiles(string $directory, array $paths): void
+    {
+        $this->attempt(fn () => $this->panel->deleteFiles($this->run->automation->server, $directory, $paths, $this->run->user_id, $this->run->automation->name));
+    }
+
     public function notify(string $kind, string $url, string $message): void
     {
         $server = $this->run->automation->server;
