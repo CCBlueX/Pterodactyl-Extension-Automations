@@ -32,4 +32,14 @@ interface Actions
     public function players(): ?int;
 
     public function notify(string $kind, string $url, string $message): void;
+
+    /**
+     * Files and folders in a server directory. Symbolic links are left out.
+     *
+     * @return list<array{path: string, name: string, directory: bool, modified: int|null}> Paths relative to the directory; modified is null when unknown.
+     */
+    public function listFiles(string $directory, bool $recursive): array;
+
+    /** @param list<string> $paths Files relative to the directory, never folders. */
+    public function deleteFiles(string $directory, array $paths): void;
 }

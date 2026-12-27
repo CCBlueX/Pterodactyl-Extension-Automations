@@ -90,6 +90,7 @@ final readonly class Engine
                 'countdown' => $this->countdown($step, $path, $state),
                 'if' => $this->condition($step, $path),
                 'webhook' => $this->webhook($step, $path),
+                'clean_files' => $this->cleanFiles($step, $path),
                 default => $this->done($step, $path, 'failed', 'This step type is not known.'),
             };
         } catch (StepFailed $failure) {
@@ -267,6 +268,46 @@ final readonly class Engine
     private function pause(array $state, int $until, array $log = []): array
     {
         return ['log' => $log, 'pause' => $until, 'state' => $state, 'failed' => false, 'message' => null, 'branch' => null];
+    }
+
+    /** @return Result */
+    private function cleanFiles(array $step, array $path): array
+    {
+        $now = $this->actions->now();
+        $candidates = [];
+
+        foreach ($this->actions->listFiles($step['directory'], $step['subdirectories']) as $file) {
+            // A file whose age is unknown is never old enough to delete under an age limit.
+            if ($file['directory'] || ($step['age']['kind'] !== 'none' && ($file['modified'] === null || ! Cleanup::expired($file['modified'], $now, $step['age'])))) {
+                continue;
+            }
+
+            if ($step['mode'] === 'entire' || Cleanup::matches($file['name'], $step['extension'], $step['regex'])) {
+                $candidates[] = $file['path'];
+            }
+        }
+
+        $count = count($candidates);
+        $preview = array_map(
+            fn (string $file): array => $this->entry($step, $path, 'info', 'Would delete '.Cleanup::join($step['directory'], $file)),
+            array_slice($candidates, 0, 20),
+        );
+
+        if ($step['dry_run']) {
+            return $this->done($step, $path, 'ok', "Dry run: {$count} files would be deleted.", $preview);
+        }
+
+        if ($count === 0) {
+            return $this->done($step, $path, 'ok', 'No files matched.');
+        }
+
+        if ($count > Cleanup::MAX_DELETE) {
+            return $this->done($step, $path, 'failed', 'More than '.Cleanup::MAX_DELETE.' files match, so nothing was deleted. Narrow the rule or add an age limit.');
+        }
+
+        $this->actions->deleteFiles($step['directory'], $candidates);
+
+        return $this->done($step, $path, 'ok', "Deleted {$count} files.", $preview);
     }
 
     /** @return Entry */

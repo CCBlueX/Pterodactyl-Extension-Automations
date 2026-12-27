@@ -15,7 +15,7 @@ final class Steps
 
     public const int MAX_DEPTH = 3;
 
-    public const array TYPES = ['command', 'power', 'backup', 'wait', 'wait_for', 'countdown', 'if', 'webhook'];
+    public const array TYPES = ['command', 'power', 'backup', 'wait', 'wait_for', 'countdown', 'if', 'webhook', 'clean_files'];
 
     public const array POWER = ['start', 'stop', 'restart', 'kill'];
 
@@ -32,6 +32,7 @@ final class Steps
         'countdown' => 'Countdown',
         'if' => 'If / else',
         'webhook' => 'Notify',
+        'clean_files' => 'Clean files',
     ];
 
     /**
@@ -77,6 +78,7 @@ final class Steps
             $permission = match ($step['type']) {
                 'command', 'countdown' => 'control.console',
                 'backup' => 'backup.create',
+                'clean_files' => 'file.delete',
                 'power' => match ($step['action']) {
                     'start' => 'control.start',
                     'restart' => 'control.restart',
@@ -84,6 +86,10 @@ final class Steps
                 },
                 default => null,
             };
+
+            if ($step['type'] === 'clean_files') {
+                $permissions['file.read'] = 'file.read';
+            }
 
             $nested = $step['type'] === 'if' ? self::permissions([...$step['then'], ...$step['else']]) : [];
 
@@ -251,7 +257,45 @@ final class Steps
             'countdown' => self::countdown($step),
             'if' => self::condition($step, $path, $depth, $players, $urlProblem, $count),
             'webhook' => self::webhook($step, $urlProblem) + $continue,
+            'clean_files' => self::cleanFiles($step) + $continue,
         };
+    }
+
+    /**
+     * Deletes files in one directory of the server, either the ones matching a rule or everything in it.
+     *
+     * @return array<string, mixed>
+     */
+    private static function cleanFiles(array $step): array
+    {
+        $directory = Cleanup::directory($step['directory'] ?? null);
+        $mode = self::choice($step['mode'] ?? null, ['matching', 'entire'], 'Choose matching files or the entire directory.');
+        $extension = Cleanup::extension($step['extension'] ?? null);
+        $regex = Cleanup::regex($step['regex'] ?? null);
+        $dryRun = (bool) ($step['dry_run'] ?? false);
+
+        if ($mode === 'entire') {
+            if ($extension !== null || $regex !== null) {
+                throw new StepProblem('Entire directory deletes every file, so clear the extension and regex.');
+            }
+
+            if (! $dryRun && (string) ($step['confirm'] ?? '') !== $directory) {
+                throw new StepProblem("Type {$directory} to confirm deleting its contents.");
+            }
+        } elseif ($extension === null && $regex === null) {
+            throw new StepProblem('Choose a file extension, a regex, or both.');
+        }
+
+        return [
+            'type' => 'clean_files',
+            'directory' => $directory,
+            'mode' => $mode,
+            'extension' => $extension,
+            'regex' => $regex,
+            'age' => Cleanup::age($step['age'] ?? null),
+            'subdirectories' => (bool) ($step['subdirectories'] ?? false),
+            'dry_run' => $dryRun,
+        ];
     }
 
     /** @return array<string, mixed> */
