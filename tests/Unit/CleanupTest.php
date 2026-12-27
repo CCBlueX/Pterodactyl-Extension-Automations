@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Automations\Tests\Unit;
 
 use Automations\Support\Cleanup;
-use InvalidArgumentException;
 use Automations\Support\StepProblem;
 use Automations\Support\Steps;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class CleanupTest extends TestCase
