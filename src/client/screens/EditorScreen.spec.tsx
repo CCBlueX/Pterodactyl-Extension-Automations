@@ -146,6 +146,7 @@ test('offers every step type with a description from one menu, without if/else a
         'CountdownAnnounces the time left, then goes on.',
         'If / elseRuns other steps based on a condition.',
         'NotifySends a Discord or webhook message.',
+        'Clean filesDeletes files in a directory using extension, regex and age filters.',
     ]);
     fireEvent.click(items[6]);
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
@@ -153,7 +154,7 @@ test('offers every step type with a description from one menu, without if/else a
     await addStep('If / else', '1 › then');
     fireEvent.click(screen.getByRole('button', { name: 'Add step to 1 › then 1 › then' }));
     const nested = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
-    expect(nested).toHaveLength(7);
+    expect(nested).toHaveLength(8);
     expect(nested.some((text) => text?.startsWith('If / else'))).toBe(false);
 });
 

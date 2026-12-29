@@ -8,10 +8,13 @@ use Automations\Support\Actions;
 use Automations\Support\Engine;
 use Automations\Support\Outcome;
 use Automations\Support\StepFailed;
+use Automations\Support\Steps;
 use PHPUnit\Framework\TestCase;
 
 final class EngineTest extends TestCase
 {
+    private const int DAY = 86400;
+
     private FakeServer $server;
 
     protected function setUp(): void
@@ -172,6 +175,86 @@ final class EngineTest extends TestCase
         $this->assertSame('Waited 1 minute 30 seconds.', $last->log[0]['message']);
     }
 
+    public function test_a_dry_run_reports_what_would_go_and_deletes_nothing(): void
+    {
+        $this->server->clock = self::DAY * 10;
+        $this->server->files = [self::file('old.log', 0), self::file('new.log', self::DAY * 9), self::file('old.txt', 0)];
+
+        $outcome = (new Engine($this->server))->advance(self::cleanSteps(['dry_run' => true]), null);
+
+        $this->assertSame([], $this->server->sent);
+        $this->assertSame('success', $outcome->status);
+        $this->assertSame('Dry run: 1 files would be deleted.', self::lastMessage($outcome));
+    }
+
+    public function test_matching_files_older_than_the_age_limit_are_deleted(): void
+    {
+        $this->server->clock = self::DAY * 10;
+        $this->server->files = [self::file('old.log', 0), self::file('new.log', self::DAY * 9), self::file('old.txt', 0)];
+
+        $outcome = (new Engine($this->server))->advance(self::cleanSteps(['dry_run' => false]), null);
+
+        $this->assertSame([[self::DAY * 10, 'delete:/cstrike/logs:old.log']], $this->server->sent);
+        $this->assertSame('success', $outcome->status);
+        $this->assertSame('Deleted 1 files.', self::lastMessage($outcome));
+    }
+
+    public function test_the_entire_directory_deletes_files_but_not_folders(): void
+    {
+        $this->server->clock = self::DAY * 10;
+        $this->server->files = [self::file('a.log', 0), self::file('b.txt', 0), self::file('demos', 0, true)];
+
+        (new Engine($this->server))->advance(self::cleanSteps(['mode' => 'entire', 'extension' => null, 'age' => ['kind' => 'none', 'value' => null], 'dry_run' => false, 'confirm' => '/cstrike/logs']), null);
+
+        $this->assertSame([[self::DAY * 10, 'delete:/cstrike/logs:a.log,b.txt']], $this->server->sent);
+    }
+
+    public function test_a_file_of_unknown_age_is_kept_under_an_age_limit(): void
+    {
+        $this->server->clock = self::DAY * 10;
+        $this->server->files = [['path' => 'mystery.log', 'name' => 'mystery.log', 'directory' => false, 'modified' => null]];
+
+        (new Engine($this->server))->advance(self::cleanSteps(['dry_run' => false]), null);
+
+        $this->assertSame([], $this->server->sent);
+    }
+
+    public function test_nothing_matching_is_a_quiet_success(): void
+    {
+        $this->server->files = [self::file('a.txt', 0)];
+
+        $outcome = (new Engine($this->server))->advance(self::cleanSteps(['dry_run' => false]), null);
+
+        $this->assertSame([], $this->server->sent);
+        $this->assertSame('No files matched.', self::lastMessage($outcome));
+    }
+
+    private static function lastMessage(Outcome $outcome): string
+    {
+        $log = $outcome->log;
+
+        return end($log)['message'];
+    }
+
+    /** @return array{path: string, name: string, directory: bool, modified: int} */
+    private static function file(string $path, int $modified, bool $directory = false): array
+    {
+        return ['path' => $path, 'name' => $path, 'directory' => $directory, 'modified' => $modified];
+    }
+
+    /**
+     * A normalized clean files step for /cstrike/logs, *.log, older than seven days.
+     *
+     * @param  array<string, mixed>  $overrides
+     * @return list<array<string, mixed>>
+     */
+    private static function cleanSteps(array $overrides): array
+    {
+        $step = ['type' => 'clean_files', 'directory' => '/cstrike/logs', 'mode' => 'matching', 'extension' => 'log', 'age' => ['kind' => 'days', 'value' => 7], 'subdirectories' => false, 'dry_run' => false, 'continue_on_failure' => false];
+
+        return Steps::normalize([$overrides + $step], false, static fn (): ?string => null);
+    }
+
     private static function roundTrip(?array $cursor): ?array
     {
         return json_decode(json_encode($cursor, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
@@ -219,6 +302,9 @@ final class FakeServer implements Actions
     public int $commandSeconds = 0;
 
     public int $backupDoneAt = 0;
+
+    /** @var list<array{path: string, name: string, directory: bool, modified: int}> */
+    public array $files = [];
 
     /** @var list<array{int, string}> */
     public array $sent = [];
@@ -274,5 +360,15 @@ final class FakeServer implements Actions
     public function notify(string $kind, string $url, string $message): void
     {
         $this->sent[] = [$this->clock, "{$kind}:{$message}"];
+    }
+
+    public function listFiles(string $directory, bool $recursive): array
+    {
+        return $this->files;
+    }
+
+    public function deleteFiles(string $directory, array $paths): void
+    {
+        $this->sent[] = [$this->clock, "delete:{$directory}:".implode(',', $paths)];
     }
 }

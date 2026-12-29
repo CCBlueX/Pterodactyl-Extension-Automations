@@ -21,6 +21,8 @@ final readonly class AutomationInput
         'control.stop' => 'stop the server',
         'control.restart' => 'restart the server',
         'backup.create' => 'create backups',
+        'file.read' => 'read files',
+        'file.delete' => 'delete files',
     ];
 
     public function __construct(private Settings $settings) {}

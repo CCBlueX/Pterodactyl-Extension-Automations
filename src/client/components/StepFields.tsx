@@ -166,6 +166,61 @@ function WebhookFields({ id, step, onChange }: Props<'webhook'>) {
     );
 }
 
+function CleanFilesFields({ id, step, onChange }: Props<'clean_files'>) {
+    const update = (patch: Partial<typeof step>) => onChange({ ...step, ...patch });
+    const entire = step.mode === 'entire';
+
+    return (
+        <>
+            <div>
+                <Label htmlFor={`${id}-directory`}>Directory</Label>
+                <Input id={`${id}-directory`} className='auto:font-mono' maxLength={200} placeholder='/cstrike/logs' value={step.directory} onChange={(event) => update({ directory: event.currentTarget.value })} />
+                <Hint>Path from the server root. The server root itself cannot be selected.</Hint>
+            </div>
+            <div className='auto:grid auto:gap-2 auto:sm:grid-cols-2'>
+                <div>
+                    <Label htmlFor={`${id}-mode`}>Deletion mode</Label>
+                    <Select id={`${id}-mode`} value={step.mode} options={[{ value: 'matching', label: 'Specific matching files' }, { value: 'entire', label: 'Entire directory contents' }]} onChange={(mode) => update({ mode: mode as 'matching' | 'entire', extension: mode === 'entire' ? '' : step.extension, regex: mode === 'entire' ? '' : step.regex, confirm: '' })} />
+                </div>
+                <div>
+                    <Label htmlFor={`${id}-age-kind`}>File age filter</Label>
+                    <Select id={`${id}-age-kind`} value={step.age.kind} options={[{ value: 'none', label: 'Any age' }, { value: 'days', label: 'Older than days' }, { value: 'hours', label: 'Older than hours' }, { value: 'before', label: 'Modified before date' }]} onChange={(kind) => update({ age: { kind: kind as typeof step.age.kind, value: kind === 'none' ? null : kind === 'before' ? '' : 1 } })} />
+                </div>
+            </div>
+            {!entire && (
+                <div className='auto:grid auto:gap-2 auto:sm:grid-cols-2'>
+                    <div>
+                        <Label htmlFor={`${id}-extension`}>File extension (optional)</Label>
+                        <Input id={`${id}-extension`} maxLength={17} placeholder='log' value={step.extension} onChange={(event) => update({ extension: event.currentTarget.value })} />
+                        <Hint>With or without the leading dot.</Hint>
+                    </div>
+                    <div>
+                        <Label htmlFor={`${id}-regex`}>Filename regex (optional)</Label>
+                        <Input id={`${id}-regex`} className='auto:font-mono' maxLength={200} placeholder='^server-.*[.]log$' value={step.regex} onChange={(event) => update({ regex: event.currentTarget.value })} />
+                        <Hint>Matches the complete filename. Use an extension, regex, or both.</Hint>
+                    </div>
+                </div>
+            )}
+            {step.age.kind !== 'none' && (
+                <div>
+                    <Label htmlFor={`${id}-age-value`}>{step.age.kind === 'before' ? 'Modified before (UTC)' : step.age.kind === 'days' ? 'Minimum age (days)' : 'Minimum age (hours)'}</Label>
+                    <Input id={`${id}-age-value`} type={step.age.kind === 'before' ? 'date' : 'number'} min={1} max={step.age.kind === 'days' ? 3650 : step.age.kind === 'hours' ? 87600 : undefined} value={step.age.value === null ? '' : String(step.age.value)} onChange={(event) => update({ age: { ...step.age, value: step.age.kind === 'before' ? event.currentTarget.value : Number(event.currentTarget.value) } })} />
+                </div>
+            )}
+            <Switch id={`${id}-subdirectories`} label='Include subdirectories' description='Scan nested folders (up to the cleanup depth limit).' checked={step.subdirectories} onChange={(subdirectories) => update({ subdirectories })} />
+            <Switch id={`${id}-dry-run`} label='Dry run' description='Preview matching files without deleting them.' checked={step.dry_run} onChange={(dry_run) => update({ dry_run, confirm: dry_run ? '' : step.confirm })} />
+            {entire && !step.dry_run && (
+                <div>
+                    <Label htmlFor={`${id}-confirm`}>Confirm directory deletion</Label>
+                    <Input id={`${id}-confirm`} className='auto:font-mono' placeholder={step.directory || 'Type the directory path'} value={step.confirm} onChange={(event) => update({ confirm: event.currentTarget.value })} />
+                    <Hint>Type the directory path exactly to authorize deleting its contents.</Hint>
+                </div>
+            )}
+            <ContinueOnFailure id={id} checked={step.continue_on_failure ?? false} onChange={(checked) => update({ continue_on_failure: checked })} />
+        </>
+    );
+}
+
 /** The fields of every step type except if/else, which StepList renders with its branches. */
 export default function StepFields({ id, step, onChange }: { id: string; step: Exclude<Step, { type: 'if' }>; onChange: (step: Step) => void }) {
     switch (step.type) {
@@ -183,5 +238,7 @@ export default function StepFields({ id, step, onChange }: { id: string; step: E
             return <CountdownFields id={id} step={step} onChange={onChange} />;
         case 'webhook':
             return <WebhookFields id={id} step={step} onChange={onChange} />;
+        case 'clean_files':
+            return <CleanFilesFields id={id} step={step} onChange={onChange} />;
     }
 }

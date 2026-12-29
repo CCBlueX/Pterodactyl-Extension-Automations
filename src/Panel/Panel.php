@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Automations\Panel;
 
 use Automations\Settings;
+use Automations\Support\Cleanup;
 use Automations\Support\ServerListPing;
+use Automations\Support\WingsErrors;
 use Illuminate\Contracts\Container\Container;
 use Pterodactyl\Contracts\Backups\InitiatesBackups;
+use Pterodactyl\Contracts\Files\DeletesFiles;
+use Pterodactyl\Contracts\Files\ListsDirectories;
 use Pterodactyl\Contracts\Servers\ReadsServerState;
 use Pterodactyl\Contracts\Servers\SendsServerCommands;
 use Pterodactyl\Contracts\Servers\SendsServerPower;
@@ -31,6 +35,8 @@ final readonly class Panel
         private SendsServerPower $power,
         private ReadsServerState $state,
         private Settings $settings,
+        private ListsDirectories $directories,
+        private DeletesFiles $files,
     ) {}
 
     public function sendCommand(Server $server, string $command, ?int $userId, string $automation): void
@@ -68,6 +74,34 @@ final readonly class Panel
             $backup->completed_at === null => 'running',
             default => $backup->is_successful ? 'success' : 'failed',
         };
+    }
+
+    /**
+     * Files and folders in a directory, skipping symbolic links so cleanup never follows them out of its target.
+     *
+     * @return list<array{path: string, name: string, directory: bool, modified: int|null}>
+     */
+    public function listFiles(Server $server, string $directory, bool $recursive): array
+    {
+        return $this->collect($server, $directory, $recursive, '', 0);
+    }
+
+    /** @param list<string> $paths Files relative to the directory. */
+    public function deleteFiles(Server $server, string $directory, array $paths, ?int $userId, string $automation): void
+    {
+        $byFolder = [];
+
+        foreach ($paths as $path) {
+            $slash = mb_strrpos($path, '/');
+            $folder = $slash === false ? '' : mb_substr($path, 0, $slash);
+            $byFolder[$folder][] = $slash === false ? $path : mb_substr($path, $slash + 1);
+        }
+
+        foreach ($byFolder as $folder => $names) {
+            $this->files->delete($server, Cleanup::join($directory, $folder), $names);
+        }
+
+        $this->activity('server:file.cleanup', $server, $userId, ['directory' => $directory, 'count' => (string) count($paths), 'automation' => $automation]);
     }
 
     /** @return array{state: string, cpu: float|null, memory: float|null} */
@@ -128,6 +162,50 @@ final readonly class Panel
         report($exception);
 
         return 'Something went wrong. The panel log has the details.';
+    }
+
+    /**
+     * @return list<array{path: string, name: string, directory: bool, modified: int|null}>
+     *
+     * @throws DisplayException
+     */
+    private function collect(Server $server, string $directory, bool $recursive, string $relative, int $depth): array
+    {
+        $found = [];
+        $currentDirectory = Cleanup::join($directory, $relative);
+
+        try {
+            $entries = $this->directories->list($server, $currentDirectory);
+        } catch (Throwable $exception) {
+            if (WingsErrors::isMissingDirectory($exception)) {
+                throw new DisplayException("The directory {$currentDirectory} does not exist on this server. Check the Clean Files path and select an existing directory.");
+            }
+
+            throw $exception;
+        }
+
+        foreach ($entries as $file) {
+            $name = (string) ($file['name'] ?? '');
+
+            if ($name === '' || ($file['symlink'] ?? false) === true) {
+                continue;
+            }
+
+            $path = $relative === '' ? $name : "{$relative}/{$name}";
+            $isDirectory = ($file['file'] ?? false) !== true;
+            $time = strtotime((string) ($file['modified'] ?? ''));
+            $found[] = ['path' => $path, 'name' => $name, 'directory' => $isDirectory, 'modified' => $time === false ? null : $time];
+
+            if (count($found) > Cleanup::MAX_DELETE * 4) {
+                throw new DisplayException('That directory has too many files to scan.');
+            }
+
+            if ($isDirectory && $recursive && $depth < Cleanup::MAX_DEPTH) {
+                array_push($found, ...$this->collect($server, $directory, $recursive, $path, $depth + 1));
+            }
+        }
+
+        return $found;
     }
 
     /** @param array<string, string|bool> $properties */
