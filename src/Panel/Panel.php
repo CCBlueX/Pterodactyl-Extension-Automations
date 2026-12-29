@@ -7,6 +7,7 @@ namespace Automations\Panel;
 use Automations\Settings;
 use Automations\Support\Cleanup;
 use Automations\Support\ServerListPing;
+use Automations\Support\WingsErrors;
 use Illuminate\Contracts\Container\Container;
 use Pterodactyl\Contracts\Backups\InitiatesBackups;
 use Pterodactyl\Contracts\Files\DeletesFiles;
@@ -171,8 +172,19 @@ final readonly class Panel
     private function collect(Server $server, string $directory, bool $recursive, string $relative, int $depth): array
     {
         $found = [];
+        $currentDirectory = Cleanup::join($directory, $relative);
 
-        foreach ($this->directories->list($server, Cleanup::join($directory, $relative)) as $file) {
+        try {
+            $entries = $this->directories->list($server, $currentDirectory);
+        } catch (Throwable $exception) {
+            if (WingsErrors::isMissingDirectory($exception)) {
+                throw new DisplayException("The directory {$currentDirectory} does not exist on this server. Check the Clean Files path and select an existing directory.");
+            }
+
+            throw $exception;
+        }
+
+        foreach ($entries as $file) {
             $name = (string) ($file['name'] ?? '');
 
             if ($name === '' || ($file['symlink'] ?? false) === true) {
